@@ -25,7 +25,8 @@ lcd-triage-log.sh closeout --root <artifact-root> --slug <slug> --lane <Standard
   means the script could not check: say that, never report it as clean. A long session can drift
   and then edit the spec to match what it built, and this is the one check that sees it.
 - **Before appending — only when `closeout-evaluator: on`:** dispatch the plugin's
-  `lcd-evaluator` agent (read-only, fresh context) with the slug, the artifact root, the
+  `lcd-evaluator` agent (fresh context; never edits the work tree: it runs the suite and mutant
+  probes in throwaway copies) with the slug, the artifact root, the
   path to the AC file (`spec.md`, or the JOURNAL for inline ACs) and the baseline..HEAD diff
   range. Pass the path, never the ACs in your own words: the evaluator reads them itself, so a
   restatement can't drift from the file. It attempts to refute the green suite. Record the verdict in the
