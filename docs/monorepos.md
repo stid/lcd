@@ -37,8 +37,11 @@ test-placement[services/worker]: services/worker/<pkg>/<slug>_<surface>_test.go
 Resolution rule (applied by the red-green loop and `/lcd:test-gen`): take the path you're
 operating on (a boundary file, a test target), pick the scoped key with the **longest matching
 path prefix**, fall back to the bare key. A work-item whose EDIT BOUNDARY spans zones with
-different runners runs each zone's command for its own paths; the `gate` stays the workspace-wide
-command (that's the integration check).
+different runners runs each zone's command for its own paths. The bare `gate` stays the
+workspace-wide command (the integration check, run once per work-item at closeout); `gate` may
+also take `gate[<path-prefix>]:` keys, which `lcd-gate.sh` resolves from the changed files so the
+build loop runs only the affected areas. Any change outside every prefix runs the bare `gate`.
+See "Change-scoped gate" in the conventions template.
 
 ## Onboarding a monorepo
 

@@ -6,6 +6,27 @@ All notable changes to this project are documented here. Format loosely follows
 Development is tracked by decision IDs (`D-NNN`) in the project's internal decision log; entries
 cite them for traceability.
 
+## [0.22.0] — 2026-12-05
+
+### Added
+- **Change-scoped gate (D-035).** The conventions block accepts `gate[<path-prefix>]:` keys (and
+  `gate-also[<path-prefix>]:` for dependencies between areas). The new `lcd-gate.sh` maps the
+  branch's changed files to those keys and prints the commands to run, so the build loop and
+  Quick/Standard checks run only the affected areas. It prints the full `gate` whenever a changed
+  file is outside every area or the change set can't be determined. Projects without the keys
+  behave exactly as before.
+- **Onboard infers the areas.** `/lcd:onboard` derives the keys from the MAP zones and the
+  toolchain without asking, and reports what it inferred in one line. Re-running it on an onboarded
+  project adds the keys and changes nothing else.
+- **The grouping corrects itself.** Each Standard/Deep work-item still runs the full gate once at
+  closeout. When that run fails outside the scoped selection, `/lcd:audit` records the dependency
+  and logs a decision. `lcd:refine` updates the keys when a MAP zone moves. Groupings are only
+  widened.
+- **Doctor validates the new keys:** a path that no longer exists, a dependency on an area with no
+  gate, or a watch-mode command is a FAIL.
+- **"When to ask the user" in the methodology rule:** take the best path when there is no real
+  option; ask one short question only when the choice is the user's.
+
 ## [0.21.1] — 2026-11-08
 
 ### Fixed

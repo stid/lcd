@@ -90,6 +90,29 @@ with heterogeneous runners, fill the bare keys from the dominant toolchain and a
 `${CLAUDE_PLUGIN_ROOT}/docs/monorepos.md`); seed one MAP Zone per package. Keep ONE artifact-root
 at the workspace root — never per-package spines.
 
+**Change-scoped gate (infer it, don't ask):** look for a split of the gate by area and write it as
+`gate[<path-prefix>]:` keys without asking the user. There is one sensible outcome and a wrong guess
+is caught by the work-item's closeout full run, so this is not a question (see the interaction
+principle in `${CLAUDE_PLUGIN_ROOT}/rules/lcd.md`). Derive the areas from the MAP Zones you are
+writing:
+
+- **The toolchain has a changed-since mode** (Turborepo, Nx, pnpm filtering, Vitest, Jest): write
+  that command as the value for the prefix it covers, with `{base}` where it takes the comparison
+  ref, in its non-watch form. Check the tool's current docs for the exact flags; don't recall them.
+- **It has none** (pytest, Cargo, Go, plain scripts): one `gate[<zone-path>]:` per zone whose tests
+  run on their own, with that zone's lint/typecheck when those can be scoped too.
+- **Paths no test or linter reads** (prose docs, assets): `gate[<path>]: none`.
+- **Shared code, lockfiles, root and CI config get no key** — a change there runs the full gate.
+  Where one zone visibly depends on another (workspace deps, imports), record
+  `gate-also[<zone>]: <dependent zones>`.
+- **No clean split** (single package, tests not separable by path): write no `gate[...]` keys.
+  That is a valid result, and the project keeps the full gate.
+
+Say in one line of the completion message what was inferred ("gate scoped by 4 areas, 1 dependency
+recorded" / "no gate split: tests aren't separable by path"). **Re-run on an onboarded project:**
+Step 4 skips the existing `lcd-conventions.md`; the one exception is this — add the missing
+`gate[...]` / `gate-also[...]` lines inside its machine block and change no other key.
+
 > **Runner caveats (verified — get the scoped command right or the red-green loop breaks):**
 > - **node:test** (`node --test`): a bare *directory* argument errors ("Cannot find module"). Record
 >   `scoped-test: node --test {path}/*.test.js` (a glob), and `single-test: node --test --test-name-pattern '{name}'`.
@@ -173,6 +196,7 @@ the path to `lcd:onboard-skipped.log`; otherwise write it. Never overwrite.
    - `Bash(audit-crosspath.sh:*)`
    - `Bash(parse-acs.sh:*)`
    - `Bash(lcd-doctor.sh:*)`
+   - `Bash(lcd-gate.sh:*)`
 
 8. **CI audit gate (only if the user opted in at Step 2):**
    - Vendor the two audit scripts: copy `${CLAUDE_PLUGIN_ROOT}/bin/parse-acs.sh` and

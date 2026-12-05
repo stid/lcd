@@ -17,7 +17,7 @@ Target slug: `$ARGUMENTS`
 
 Don't run the script — its handler checks need plan.md's cross-path matrix, which Standard doesn't have.
 
-1. For each inline `**AC-N** (surfaces: …)` in the JOURNAL, grep the repo for a test carrying the literal `AC-N (SURFACE)` (one per declared surface). Then run the full suite.
+1. For each inline `**AC-N** (surfaces: …)` in the JOURNAL, grep the repo for a test carrying the literal `AC-N (SURFACE)` (one per declared surface). Then run the full gate — the bare `gate`, never the scoped selection: this is the work-item's one full run.
 2. **All tokens present + suite green → PASS.** Record `audit: PASS (test-presence)` in the JOURNAL LOG (no `audit.md` file is written), then continue at **On PASS** below.
 3. **Otherwise → BLOCKED.** Name each AC × surface whose token has no test (the fix: write a test, or rename an existing one to carry the exact literal) and any failing test (the fix: back to the build loop). Record `audit: BLOCKED (test-presence): <reason>` in the JOURNAL LOG and stop — a blocked audit gets no closeout line.
 
@@ -51,7 +51,27 @@ with the `lcd-evaluator` dispatch folded in before the append (when `closeout-ev
 findings to the JOURNAL LOG and the user before any PR suggestion) and `lcd:reconcile <slug>`
 after it (when `living-spec: on`).
 
-Then suggest committing anything pending and running the full gate before `gh pr create`.
+Then suggest committing anything pending and running the full gate before `gh pr create` (Deep: that is `T-final`).
+
+## When the full gate fails outside the scoped selection (both lanes)
+
+Applies only when the conventions block has `gate[<path-prefix>]:` keys. If the closeout full gate
+(Standard: step 1 above; Deep: `T-final`) fails, run `lcd-gate.sh --zones` — it lists the areas the
+build loop's scoped gate covered. If it prints nothing, the loop already ran the full gate: there
+is no grouping to correct, just fix the failure. Otherwise a failing test outside every listed area
+means the grouping was wrong, and the scoped gate could not have caught this:
+
+1. Add the failing test's area to `gate-also[<changed-area>]:` in the machine block (create the
+   line if absent), so the next change there selects both. One edge is enough: `lcd-gate.sh`
+   follows chains and applies an area's dependencies to the areas nested in it. If the failing
+   test's area has no `gate[...]` key yet, give it one first (the command that runs that area's
+   checks) — a `gate-also` target without its own gate sends every change back to the full gate.
+2. Log a `D-NNN` in DECISIONS naming the two areas and the test that exposed the dependency.
+3. Fix the failure through the build loop. The work-item is not done, and no PR is suggested,
+   until the full gate is green (Standard: the audit stays BLOCKED; Deep: `T-final` stays open).
+
+Do this without asking — it is a mechanical correction with one outcome. A grouping is only ever
+widened here; it is never narrowed automatically.
 
 ## What NOT to do
 

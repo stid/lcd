@@ -11,6 +11,10 @@ test makes sense). If a genuine decision gets made along the way, record it as a
 `<artifact-root>/DECISIONS.md` (the template's format — a one-line free-form append breaks the
 `D-NNN` referencing SPEC provenance depends on). That's it — do not create a work-item folder.
 
+**Checks:** when you run the project's checks, run what `lcd-gate.sh` prints — the change-scoped
+gate, so a small change doesn't pay for the whole suite. It prints the full `gate` when the
+project declares no `gate[...]` keys or the change can't be scoped.
+
 **Staleness marker (only when `living-spec: on`):** if the change alters behaviour already indexed
 in `SPEC.md`, append `· stale: <date>` to that row's Provenance cell — a one-cell marker, **not** a
 fold (no behaviour rewrite, no AC claim; folding stays Standard/Deep-only). The marker tells the
@@ -31,7 +35,9 @@ One file carries the work: `<artifact-root>/work/<slug>/JOURNAL.md` (copy the JO
    NOW.Next-action current as you go (so a reset resumes cleanly). Commit per meaningful step.
 4. **verify:** if the change has a UI/RENDER surface, drive the app through the `claude-in-chrome`
    MCP tools (or the host project's own run/verify tooling, if it has any) to confirm it actually
-   behaves; otherwise the test suite is the verification.
+   behaves; otherwise the test suite is the verification. While building, run what `lcd-gate.sh`
+   prints (the change-scoped gate); run the full `gate` once before you call the work done —
+   `/lcd:audit` does that for you when a surface was declared.
 5. **audit (only if a surface was declared):** run `/lcd:audit <slug>` before a PR. For
    Standard it performs the **test-presence check** (each inline `AC-N (SURFACE)` has a passing
    test carrying that literal token); the full cross-path script needs Deep's spec+plan.

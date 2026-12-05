@@ -16,6 +16,9 @@ Invoke this whenever, mid-work, you notice any of:
   change — make both).
 - The **MAP** no longer matches reality (a new zone, a moved responsibility, a retired/added
   invariant, a newly-exposed surface).
+  When a zone is added, moved or retired and the conventions block has `gate[<path-prefix>]:`
+  keys, update the matching `gate[...]` / `gate-also[...]` lines in the same edit — a key that
+  points at a path that no longer exists sends every change to the full gate.
 - A recorded **decision** is now wrong or superseded, or **knowledge** captured earlier is stale.
 
 ## The protocol (bounded by refinement-protocol)

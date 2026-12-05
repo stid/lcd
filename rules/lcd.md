@@ -82,7 +82,17 @@ project's index empty until new work churns through it; the backfill is what mak
 - **tidy** (`/lcd:tidy`) — prune stale work-items + run the maintenance bundle.
 - **redgreen-loop** (`lcd:redgreen-loop`) — the autonomous TDD loop.
 - **audit** (`/lcd:audit`) — the cross-path PR gate.
+- **gate** (`lcd-gate.sh`) — resolves the change-scoped gate: the `gate[<path-prefix>]:` commands for the areas a change touches, or the full `gate` whenever that can't be trusted. Onboard infers the areas; the closeout full run widens them.
 - **resume** (`/lcd:resume`) — rebuild context from the small anchor after a reset (target <~2k tokens).
+
+## When to ask the user
+
+Take the best path when there is no real option, and say in one line what you did. Ask one short
+interactive question only when the choice is the user's: it changes the intent of the work, it
+can't be undone, or two or more outcomes are viable and nothing in the project settles which.
+A step with one sensible result (deriving a command, correcting a stale artifact, widening a gate
+after a failure) is not a question. When you do ask, ask once, with concrete options and a
+recommended one first.
 
 ## Multi-agent rule
 
