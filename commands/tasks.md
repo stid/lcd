@@ -26,7 +26,8 @@ Produce `<artifact-root>/work/<slug>/tasks.md` — a flat, dependency-ordered, T
 
 - **Tests first:** every implementation task's proving test precedes it; cross-path ACs get one test task per surface so the literal `AC-N (SURFACE)` maps one-to-one to a task.
 - **One file per task** where possible (split unless genuinely atomic); **every task names the file it touches**; dependency order holds (if T5 needs T2's exports, T5 comes after T2); `[P]` marks tasks runnable in parallel with the previous one.
-- **`T-audit` before `T-final`:** T-audit runs `/lcd:audit <slug>` to zero MISSING/BLOCKED rows; T-final runs the detected test + lint + typecheck, all green.
+- **`T-audit` before `T-final`:** T-audit runs `/lcd:audit <slug>` to zero MISSING/BLOCKED rows; T-final runs the full `gate` (test + lint + typecheck), all green — the bare key, never the
+  scoped `lcd-gate.sh` selection: this is the work-item's one full run.
 - **Coverage is complete:** every AC has ≥1 task; every new file in the plan's File structure has a creating task; every modified file has a modifying task; the Linkbacks section maps `AC-N → T-X`.
 - Finish by telling the user: the tasks.md path, total + parallel-eligible counts, the first task and its AC, and the pipeline ahead (`/lcd:test-gen` → `lcd:redgreen-loop` → `/lcd:audit`).
 

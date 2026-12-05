@@ -257,7 +257,8 @@ has templates/lcd-conventions.md 'gate-also[' "AC-8: template documents the keys
 
 # AC-9: loop and final task run the resolved gate; the audit keeps one full run
 has skills/redgreen-loop/SKILL.md 'lcd-gate.sh' "AC-9: build loop uses the resolver"
-has commands/tasks.md 'lcd-gate.sh' "AC-9: final task uses the resolver"
+has skills/triage/references/lanes.md 'lcd-gate.sh' "AC-9: Quick/Standard checks use the resolver"
+has commands/tasks.md 'full `gate`' "AC-9: final task keeps the one full run"
 has commands/audit.md 'full gate' "AC-9: audit keeps the full run"
 
 # AC-10: an out-of-selection failure widens the grouping, is logged, never narrows

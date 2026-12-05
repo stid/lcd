@@ -137,12 +137,15 @@ plus the JOURNAL is enough for a cold pickup.
 
 ## When to stop early (not via STUCK)
 
-- All scoped tests pass AND the full suite is green → success. Report iterations used.
+- All scoped tests pass AND the resolved gate is green → success. Report iterations used.
 - The user interrupts with a redirect → halt immediately.
 
 ## Quality gate before declaring done
 
-- Final full-suite run exits 0.
+- Final gate run exits 0: run every command `lcd-gate.sh` prints (the change-scoped gate — it
+  prints the full `gate` when the project has no `gate[...]` keys or the change can't be scoped).
+  No conventions file → the full-suite command from the table above. The work-item's one full
+  run comes later, at closeout.
 - Per-fix commits exist (one per test that flipped).
 - No unacknowledged `STUCK.md`.
 - JOURNAL NOW.Next-action updated, and the **iterations used recorded as a JOURNAL LOG line**

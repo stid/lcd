@@ -239,7 +239,7 @@ assert_inside "$acr"
 # drop groups and events left empty, then add the source's — idempotent.
 hooks="$(jq '(.. | .command? | strings) |= sub("\\$\\{CLAUDE_PLUGIN_ROOT\\}\"/bin/"; "$CLAUDE_PROJECT_DIR\"/.claude/lcd/bin/")' \
   "$src/hooks/hooks.json")"
-perms='["Bash(.claude/lcd/bin/audit-crosspath.sh:*)","Bash(.claude/lcd/bin/parse-acs.sh:*)","Bash(.claude/lcd/bin/lcd-doctor.sh:*)","Bash(.claude/lcd/bin/lcd-triage-log.sh:*)"]'
+perms='["Bash(.claude/lcd/bin/audit-crosspath.sh:*)","Bash(.claude/lcd/bin/parse-acs.sh:*)","Bash(.claude/lcd/bin/lcd-doctor.sh:*)","Bash(.claude/lcd/bin/lcd-gate.sh:*)","Bash(.claude/lcd/bin/lcd-triage-log.sh:*)"]'
 [[ -f "$settings" ]] || echo '{}' > "$settings"
 jq --argjson new "$hooks" --argjson perms "$perms" '
   .hooks = ((.hooks // {})

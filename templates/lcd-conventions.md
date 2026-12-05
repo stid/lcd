@@ -53,7 +53,8 @@ Key meanings:
 - **test-discovery-glob** — the runner's own include pattern; the reason placement matters.
 - **scoped-test / bail / single-test** — commands the red-green loop uses; `{path}` and `{name}`
   are substituted. Use the explicit non-watch form so the autonomous loop never hangs.
-- **gate** — the full lint + typecheck + test command for the final `T-final` task.
+- **gate** — the full lint + typecheck + test command. Each Standard/Deep work-item runs it once at
+  closeout, and it is the fallback whenever a change can't be scoped (see "Change-scoped gate").
 - **eval** — `applicable` or `n/a — <reason>` for the `EVAL` surface (Eval-Driven Development).
   `n/a` is correct for deterministic projects with no scored/LLM output.
 - **maintenance-bundle** — the curated commands `/lcd:tidy` runs to keep things in order
@@ -74,6 +75,28 @@ test-placement[packages/api]: packages/api/tests/<slug>/<surface>.test.ts
 The red-green loop and `/lcd:test-gen` resolve the zone from the path they operate on.
 One artifact-root for the whole workspace; MAP.md Zones = the packages. See the plugin's
 `docs/monorepos.md`.
+
+### Change-scoped gate (optional)
+
+`gate` may be scoped the same way, so a small change doesn't pay for the whole suite:
+
+```
+gate[packages/api]: pnpm --filter @acme/api test
+gate[packages/web]: pnpm --filter @acme/web test
+gate[docs]: none
+gate-also[packages/core]: packages/api, packages/web
+```
+
+- `gate[<path-prefix>]:` — the gate for a change under that prefix (`none` = nothing needs to run).
+  `{base}` in the command is replaced by the comparison ref, for tools with their own
+  changed-since mode.
+- `gate-also[<path-prefix>]:` — a change under that prefix also selects the listed areas' gates.
+
+`lcd-gate.sh` (plugin `bin/`) maps the branch's changed files to these keys and prints the commands
+to run. Any changed file outside every prefix (a lockfile, root config, shared code with no key)
+selects the bare `gate`, as does anything it can't determine. `/lcd:onboard` infers the keys from
+the project's shape; `/lcd:audit` widens them when a full run fails outside the selection;
+`lcd:refine` keeps them in step with MAP zones. No keys → the bare `gate`, exactly as before.
 
 ## Constitution notes
 
