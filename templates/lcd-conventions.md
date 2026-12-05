@@ -90,7 +90,10 @@ gate-also[packages/core]: packages/api, packages/web
 - `gate[<path-prefix>]:` — the gate for a change under that prefix (`none` = nothing needs to run).
   `{base}` in the command is replaced by the comparison ref, for tools with their own
   changed-since mode.
-- `gate-also[<path-prefix>]:` — a change under that prefix also selects the listed areas' gates.
+- `gate-also[<path-prefix>]:` — a change under that prefix also selects the listed areas' gates
+  (chains are followed).
+
+The example above is documentation: only keys inside the machine block are read.
 
 `lcd-gate.sh` (plugin `bin/`) maps the branch's changed files to these keys and prints the commands
 to run. Any changed file outside every prefix (a lockfile, root config, shared code with no key)

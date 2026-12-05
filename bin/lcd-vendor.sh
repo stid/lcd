@@ -135,7 +135,7 @@ for f in "$src"/agents/*.md; do put "$f" ".claude/agents/$(basename "$f")"; done
 
 # Rewrite plugin references into project ones. Order matters: specific plugin-root paths
 # first, then the namespace, then bare script names (which the plugin puts on PATH).
-scripts='parse-acs|audit-crosspath|lcd-doctor|lcd-triage-log|lcd-boundary-check|lcd-session-context|lcd-staleness-check|lcd-hooklib'
+scripts='parse-acs|audit-crosspath|lcd-doctor|lcd-gate|lcd-triage-log|lcd-boundary-check|lcd-session-context|lcd-staleness-check|lcd-hooklib'
 (cd "$stage" && find . -type f) | while read -r f; do
   f="$stage/${f#./}"
   extra=()

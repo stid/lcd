@@ -61,9 +61,11 @@ build loop's scoped gate covered. A failing test outside every listed area means
 wrong, and the scoped gate could not have caught this:
 
 1. Add the failing test's area to `gate-also[<changed-area>]:` in the machine block (create the
-   line if absent), so the next change there selects both.
+   line if absent), so the next change there selects both. One edge is enough: `lcd-gate.sh`
+   follows chains and applies an area's dependencies to the areas nested in it.
 2. Log a `D-NNN` in DECISIONS naming the two areas and the test that exposed the dependency.
-3. Fix the failure through the build loop; the audit is BLOCKED until the full gate is green.
+3. Fix the failure through the build loop. The work-item is not done, and no PR is suggested,
+   until the full gate is green (Standard: the audit stays BLOCKED; Deep: `T-final` stays open).
 
 Do this without asking — it is a mechanical correction with one outcome. A grouping is only ever
 widened here; it is never narrowed automatically.

@@ -76,46 +76,54 @@ for k in scoped-test bail single-test; do
 done
 
 # --- area gates (change-scoped gate, read by lcd-gate.sh) ----------------------
-# Optional `gate[<path-prefix>]:` / `gate-also[<path-prefix>]:` keys. A project without them
-# gets no output here and keeps the full gate.
-zone_prefixes() { sed -n "s/^$1\[\([^]]*\)\]:.*/\1/p" "$conv"; }
-zone_val() {
-  awk -v k="$1[$2]:" 'index($0, k) == 1 {
-    v = substr($0, length(k) + 1); sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v); print v; exit
-  }' "$conv"
-}
-gate_prefixes="$(zone_prefixes gate)"
-while IFS= read -r p; do
-  [[ -n "$p" ]] || continue
-  v="$(zone_val gate "$p")"
-  if [[ ! -e "$proj/${p%/}" ]]; then
-    fail "key 'gate[$p]': path '$p' does not exist — the area moved or was removed (update the key, or re-run /lcd:onboard)"
-  elif [[ -z "$v" ]] || is_placeholder "$v"; then
-    fail "key 'gate[$p]': empty or placeholder — give a command, or 'none' when nothing needs to run"
-  elif [[ "$v" == *vitest* && "$v" != *"vitest run"* && "$v" != *--run* ]]; then
-    fail "key 'gate[$p]': '$v' — bare vitest enters watch mode; use 'vitest run …'"
-  elif [[ "$v" == *jest* && "$v" != *--watchAll=false* && "$v" != *--ci* ]]; then
-    fail "key 'gate[$p]': '$v' — jest watches by default; add '--watchAll=false' (or --ci)"
+# Optional `gate[<path-prefix>]:` / `gate-also[<path-prefix>]:` keys, read from the machine
+# block only (the template's examples sit outside it). A project without them gets no output
+# here and keeps the full gate.
+zone_table="$(tr -d '\r' < "$conv" \
+  | sed -n '/<!-- lcd-conventions:v1 -->/,/<!-- \/lcd-conventions -->/p' | awk '
+  /^gate(-also)?\[[^]]*\]:/ {
+    kind = ($0 ~ /^gate-also\[/) ? "also" : "gate"
+    o = index($0, "["); c = index($0, "]:")
+    p = substr($0, o + 1, c - o - 1); v = substr($0, c + 2)
+    gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^[ \t]+|[ \t]+$/, "", p)
+    while (sub(/^\.\//, "", p)) {}
+    sub(/\/+$/, "", p)
+    print kind "\t" p "\t" v
+  }')"
+gate_prefixes="$(awk -F'\t' '$1 == "gate" { print $2 }' <<< "$zone_table")"
+# runs_bare <command> <runner> — the runner is invoked as a command word (not a package name
+# that merely contains it).
+runs_bare() { grep -qE "(^|[[:space:];&|/])$2([[:space:]]|\$)" <<< "$1"; }
+while IFS=$'\t' read -r kind p v; do
+  [[ -n "$kind" ]] || continue
+  if [[ "$kind" == "gate" ]]; then
+    if [[ ! -e "$proj/$p" ]]; then
+      fail "key 'gate[$p]': path '$p' does not exist — the area moved or was removed (update the key, or re-run /lcd:onboard)"
+    elif [[ -z "$v" ]] || is_placeholder "$v"; then
+      fail "key 'gate[$p]': empty or placeholder — give a command, or 'none' when nothing needs to run"
+    elif runs_bare "$v" vitest && [[ "$v" != *"vitest run"* && "$v" != *--run* ]]; then
+      fail "key 'gate[$p]': '$v' — bare vitest enters watch mode; use 'vitest run …'"
+    elif runs_bare "$v" jest && [[ "$v" != *--watchAll=false* && "$v" != *--ci* ]]; then
+      fail "key 'gate[$p]': '$v' — jest watches by default; add '--watchAll=false' (or --ci)"
+    else
+      ok "key 'gate[$p]': $v"
+    fi
   else
-    ok "key 'gate[$p]': $v"
+    bad=""
+    [[ -e "$proj/$p" ]] || bad="path '$p' does not exist"
+    IFS=',' read -r -a also_targets <<< "$v"
+    for t in ${also_targets[@]+"${also_targets[@]}"}; do
+      t="$(sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s#^(\./)+##; s#/+$##' <<< "$t")"
+      [[ -n "$t" ]] || continue
+      grep -qxF -- "$t" <<< "$gate_prefixes" || bad="${bad:+$bad; }'$t' has no gate[$t] key"
+    done
+    if [[ -n "$bad" ]]; then
+      fail "key 'gate-also[$p]': $bad — lcd-gate.sh falls back to the full gate until this is fixed"
+    else
+      ok "key 'gate-also[$p]': $v"
+    fi
   fi
-done <<< "$gate_prefixes"
-while IFS= read -r p; do
-  [[ -n "$p" ]] || continue
-  bad=""
-  [[ -e "$proj/${p%/}" ]] || bad="path '$p' does not exist"
-  IFS=',' read -r -a also_targets <<< "$(zone_val gate-also "$p")"
-  for t in "${also_targets[@]}"; do
-    t="$(sed 's/^[[:space:]]*//; s/[[:space:]]*$//' <<< "$t")"
-    [[ -n "$t" ]] || continue
-    grep -qxF -- "$t" <<< "$gate_prefixes" || bad="${bad:+$bad; }'$t' has no gate[$t] key"
-  done
-  if [[ -n "$bad" ]]; then
-    fail "key 'gate-also[$p]': $bad — lcd-gate.sh falls back to the full gate until this is fixed"
-  else
-    ok "key 'gate-also[$p]': $(zone_val gate-also "$p")"
-  fi
-done <<< "$(zone_prefixes gate-also)"
+done <<< "$zone_table"
 
 # --- artifacts the block points at --------------------------------------------
 root="$(get_key artifact-root)"

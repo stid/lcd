@@ -94,6 +94,11 @@ jq -e '[.hooks.Stop[].hooks[].command] | index("echo mine")' "$s" >/dev/null || 
 jq -e '.permissions.allow | index("Bash(.claude/lcd/bin/audit-crosspath.sh:*)")' "$s" >/dev/null \
   || fail "AC-2 (CLI): path-based permission missing"
 md="$(cat "$proj/CLAUDE.md")"
+jq -e '.permissions.allow | index("Bash(.claude/lcd/bin/lcd-gate.sh:*)")' "$s" >/dev/null \
+  || fail "scoped-gate: vendored permissions lack lcd-gate.sh"
+grep -qF '.claude/lcd/bin/lcd-gate.sh' "$proj/.claude/skills/lcd-triage/references/lanes.md" \
+  || fail "scoped-gate: vendored lanes.md still calls a bare lcd-gate.sh"
+[[ -x "$proj/.claude/lcd/bin/lcd-gate.sh" ]] || fail "scoped-gate: lcd-gate.sh not vendored"
 assert_contains "$md" '`lcd-triage`' "AC-2 (CLI) pointer triage token rewritten"
 assert_contains "$md" '`/lcd-resume <slug>`' "AC-2 (CLI) pointer resume token rewritten"
 assert_contains "$md" "Own text that mentions nothing." "AC-2 (CLI) own CLAUDE.md text kept"

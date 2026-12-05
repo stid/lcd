@@ -8,13 +8,16 @@
 #   gate[<path-prefix>]: <command> | none     gate for changes under the prefix
 #   gate-also[<path-prefix>]: <prefix>, …     a change under the prefix also selects these
 #
-# A changed file maps to its longest matching prefix (whole path segments). `{base}` in a
-# command is replaced by the comparison ref. Paths under the artifact root and .claude/ are
-# ignored — LCD's own artifacts change in every work-item.
+# Only keys inside the `<!-- lcd-conventions:v1 -->` machine block count; a prefix may be written
+# with a leading ./ or a trailing slash. A changed file maps to its longest matching prefix
+# (whole path segments); a rename counts at both ends. `gate-also` is followed to a fixpoint, and
+# an area inherits the dependencies of the areas that contain it. `{base}` in a command is
+# replaced by the comparison ref. Paths under the artifact root and .claude/ are ignored —
+# LCD's own artifacts change in every work-item.
 #
-# Fails SAFE: whenever the selection can't be trusted (no area gates, a changed file outside
-# every area, no comparison base, not a git work tree, nothing changed) it prints the bare
-# `gate` and says why on stderr. It never narrows on a guess.
+# Fails SAFE: whenever the selection can't be trusted (no machine block, no area gates, a changed
+# file outside every area or outside the project dir, an area with no command, no comparison
+# base, not a git work tree, nothing changed) it prints the bare `gate` and says why on stderr.
 #
 # Usage: lcd-gate.sh [--base <ref>] [--zones] [project-dir]
 #   --base <ref>   comparison ref (default: the remote default branch)
@@ -41,15 +44,10 @@ conv="$proj/.claude/rules/lcd-conventions.md"
 
 [[ -f "$conv" ]] || { echo "lcd-gate: $conv not found — no gate to resolve" >&2; exit 1; }
 
-# zone_val <key> <prefix> — value of `<key>[<prefix>]:` (literal match, so dots and slashes
-# in a prefix are never read as a pattern).
-zone_val() {
-  awk -v k="$1[$2]:" 'index($0, k) == 1 {
-    v = substr($0, length(k) + 1); sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v); print v; exit
-  }' "$conv"
-}
+text="$(tr -d '\r' < "$conv")"
+block="$(sed -n '/<!-- lcd-conventions:v1 -->/,/<!-- \/lcd-conventions -->/p' <<< "$text")"
 
-full="$(sed -n 's/^gate:[[:space:]]*//p' "$conv" | head -1)"
+full="$(sed -n 's/^gate:[[:space:]]*//p' <<< "${block:-$text}" | head -1)"
 [[ -n "$full" ]] || { echo "lcd-gate: no 'gate' key in $conv — no gate to resolve" >&2; exit 1; }
 
 full_gate() {
@@ -58,7 +56,23 @@ full_gate() {
   exit 0
 }
 
-prefixes="$(sed -n 's/^gate\[\([^]]*\)\]:.*/\1/p' "$conv")"
+[[ -n "$block" ]] || full_gate "no '<!-- lcd-conventions:v1 -->' machine block, so area keys are not trusted"
+
+# One row per area key: <gate|also> TAB <normalised prefix> TAB <value>.
+table="$(awk '
+  /^gate(-also)?\[[^]]*\]:/ {
+    kind = ($0 ~ /^gate-also\[/) ? "also" : "gate"
+    o = index($0, "["); c = index($0, "]:")
+    p = substr($0, o + 1, c - o - 1); v = substr($0, c + 2)
+    gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^[ \t]+|[ \t]+$/, "", p)
+    while (sub(/^\.\//, "", p)) {}
+    sub(/\/+$/, "", p)
+    print kind "\t" p "\t" v
+  }' <<< "$block")"
+rows() { awk -F'\t' -v k="$1" '$1 == k { print $2 }' <<< "$table"; }
+val()  { awk -F'\t' -v k="$1" -v p="$2" '$1 == k && $2 == p { print $3; exit }' <<< "$table"; }
+
+prefixes="$(rows gate)"
 [[ -n "$prefixes" ]] || full_gate "no area gates declared"
 
 git -C "$proj" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
@@ -76,12 +90,16 @@ fi
 mb="$(git -C "$proj" merge-base "$base" HEAD 2>/dev/null)" \
   || full_gate "no merge base with '$base'"
 
-root="$(sed -n 's/^artifact-root:[[:space:]]*//p' "$conv" | head -1)"
+root="$(sed -n 's/^artifact-root:[[:space:]]*//p' <<< "$block" | head -1)"
 root="${root:-docs/lcd}"; root="${root%/}"
 
-# Committed + uncommitted changes to tracked files, plus untracked files.
-changed="$( { git -C "$proj" diff --name-only --relative "$mb" 2>/dev/null
-              git -C "$proj" ls-files --others --exclude-standard 2>/dev/null; } | sort -u )"
+# Paths are relative to the git root; `sub` is the project dir's place inside it ("" at the root).
+sub="$(git -C "$proj" rev-parse --show-prefix 2>/dev/null)"
+
+# Committed + uncommitted changes to tracked files (a rename listed at both ends), plus
+# untracked files anywhere in the work tree.
+changed="$( { git -C "$proj" diff --name-only --no-renames "$mb" 2>/dev/null
+              git -C "$proj" ls-files --others --exclude-standard --full-name -- ':/' 2>/dev/null; } | sort -u )"
 
 selected=""
 add_selected() {
@@ -91,45 +109,55 @@ add_selected() {
 seen=0
 while IFS= read -r f; do
   [[ -n "$f" ]] || continue
+  if [[ -n "$sub" ]]; then
+    [[ "$f" == "$sub"* ]] || full_gate "'$f' changed outside the project directory"
+    f="${f#"$sub"}"
+  fi
   case "$f" in "$root"/*|.claude/*) continue ;; esac
   seen=1
   best=""
   while IFS= read -r p; do
-    q="${p%/}"; q="${q#./}"
-    if [[ "$f" == "$q" || "$f" == "$q"/* ]] && [[ ${#q} -gt ${#best} ]]; then best="$q"; bestkey="$p"; fi
+    if [[ "$f" == "$p" || "$f" == "$p"/* ]] && [[ ${#p} -gt ${#best} ]]; then best="$p"; fi
   done <<< "$prefixes"
   [[ -n "$best" ]] || full_gate "'$f' is outside every declared area"
-  add_selected "$bestkey"
+  add_selected "$best"
 done <<< "$changed"
 [[ $seen -eq 1 ]] || full_gate "no changed files to scope by"
 
-# Recorded dependencies, applied once (not transitively).
-direct="$selected"
+# Recorded dependencies, to a fixpoint. A dependency declared on an area also applies to the
+# areas nested inside it.
+also_keys="$(rows also)"
+while [[ -n "$also_keys" ]]; do
+  before="$selected"
+  while IFS= read -r p; do
+    while IFS= read -r k; do
+      [[ "$p" == "$k" || "$p" == "$k"/* ]] || continue
+      IFS=',' read -r -a targets <<< "$(val also "$k")"
+      for t in ${targets[@]+"${targets[@]}"}; do
+        t="$(sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s#^(\./)+##; s#/+$##' <<< "$t")"
+        [[ -n "$t" ]] || continue
+        grep -qxF -- "$t" <<< "$prefixes" \
+          || full_gate "gate-also[$k] names '$t', which has no gate (run lcd-doctor.sh)"
+        add_selected "$t"
+      done
+    done <<< "$also_keys"
+  done <<< "$before"
+  [[ "$selected" != "$before" ]] || break
+done
+
+cmds=""
 while IFS= read -r p; do
-  also="$(zone_val gate-also "$p")"
-  [[ -n "$also" ]] || continue
-  IFS=',' read -r -a targets <<< "$also"
-  for t in "${targets[@]}"; do
-    t="$(sed 's/^[[:space:]]*//; s/[[:space:]]*$//' <<< "$t")"
-    [[ -n "$t" ]] || continue
-    grep -qxF -- "$t" <<< "$prefixes" \
-      || full_gate "gate-also[$p] names '$t', which has no gate (run lcd-doctor.sh)"
-    add_selected "$t"
-  done
-done <<< "$direct"
+  c="$(val gate "$p")"
+  [[ -n "$c" ]] || full_gate "gate[$p] has no command (run lcd-doctor.sh)"
+  [[ "$c" != "none" ]] || continue
+  c="${c//\{base\}/$base}"
+  case $'\n'"$cmds"$'\n' in *$'\n'"$c"$'\n'*) ;; *) cmds="${cmds:+$cmds$'\n'}$c" ;; esac
+done <<< "$selected"
 
 if [[ $zones_only -eq 1 ]]; then
   printf '%s\n' "$selected"
   exit 0
 fi
-
-cmds=""
-while IFS= read -r p; do
-  c="$(zone_val gate "$p")"
-  [[ -n "$c" && "$c" != "none" ]] || continue
-  c="${c//\{base\}/$base}"
-  case $'\n'"$cmds"$'\n' in *$'\n'"$c"$'\n'*) ;; *) cmds="${cmds:+$cmds$'\n'}$c" ;; esac
-done <<< "$selected"
 
 if [[ -z "$cmds" ]]; then
   echo "lcd-gate: no gate needed — every changed file is in an area declared 'none'" >&2

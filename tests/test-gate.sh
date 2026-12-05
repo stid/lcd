@@ -182,6 +182,129 @@ assert_contains "$out" "packages/api" "AC-6 (CLI): --zones lists the dependent a
 assert_not_contains "$out" "make" "AC-6 (CLI): --zones prints prefixes, not commands"
 
 # ============================================================================
+# Closeout-evaluator findings: cases where the first version narrowed on a guess
+# ============================================================================
+commit_all() { git -C "$proj" add -A; git -C "$proj" commit -q -m "$1"; }
+
+# AC-2 (CLI): a rename counts at both ends — the source area must not be dropped
+new_repo
+git -C "$proj" mv lockfile packages/api/moved.txt; commit_all rename
+out="$(gate)"
+[[ "$out" == "make test-all" ]] || fail "AC-2 (CLI): rename out of an unscoped path narrowed the gate: $out"
+new_repo
+git -C "$proj" mv packages/web/f.txt packages/api/moved.txt; commit_all rename
+out="$(gate)"
+assert_contains "$out" "make test-web" "AC-2 (CLI): rename source area selected"
+assert_contains "$out" "make test-api" "AC-2 (CLI): rename destination area selected"
+
+# AC-2 (CLI): project dir below the git root — a change outside it is not silently dropped
+mono="$tmp/mono"; rm -rf "$mono"; mkdir -p "$mono/sibling"
+git -C "$mono" init -q; git -C "$mono" checkout -q -b main
+git -C "$mono" config user.email t@example.invalid; git -C "$mono" config user.name t
+proj="$mono/proj"; mkdir -p "$proj/packages/api"; zones
+echo base > "$proj/packages/api/f.txt"; echo base > "$mono/sibling/f.txt"
+git -C "$mono" add -A; git -C "$mono" commit -q -m base; git -C "$mono" checkout -q -b work
+echo changed >> "$proj/packages/api/f.txt"; git -C "$mono" add -A; git -C "$mono" commit -q -m c1
+out="$(gate)"
+[[ "$out" == "make test-api" ]] || fail "AC-2 (CLI): project below the git root not resolved: $out"
+echo changed >> "$mono/sibling/f.txt"; git -C "$mono" add -A; git -C "$mono" commit -q -m c2
+out="$(gate)"
+[[ "$out" == "make test-all" ]] || fail "AC-2 (CLI): change outside the project dir was dropped: $out"
+proj="$tmp/proj"
+
+# AC-3 (CLI): keys outside the machine block are documentation, not configuration
+new_repo
+write_block </dev/null
+printf '\nExample:\n\n```\ngate[packages/api]: make test-api\ngate[site]: none\n```\n' >> "$proj/.claude/rules/lcd-conventions.md"
+commit_all "no zones, prose example"
+change site/f.txt
+out="$(gate)"
+[[ "$out" == "make test-all" ]] || fail "AC-3 (CLI): an example outside the machine block was read as a key: $out"
+
+# AC-3 (CLI): the shipped template, placeholders filled and nothing else, declares no area gates
+new_repo
+sed -E 's/<[A-Z][A-Z_]*>/x/g' "$PLUGIN_ROOT/templates/lcd-conventions.md" > "$proj/.claude/rules/lcd-conventions.md"
+commit_all "template conventions"
+change site/f.txt
+out="$(gate)"
+[[ "$out" == "x" ]] || fail "AC-3 (CLI): the filled-in template selects something other than its full gate: $out"
+
+# AC-4 (CLI): an empty area value never narrows to nothing
+new_repo
+write_block <<'BLOCK'
+gate[packages/api]:
+BLOCK
+commit_all "empty value"; change packages/api/f.txt
+out="$(gate)"
+[[ "$out" == "make test-all" ]] || fail "AC-4 (CLI): empty area value narrowed the gate: $out"
+
+# AC-4 (CLI): no machine block markers (unreadable block) → full gate
+new_repo
+printf 'gate: make test-all\ngate[packages/api]: make test-api\n' > "$proj/.claude/rules/lcd-conventions.md"
+commit_all "no markers"; change packages/api/f.txt
+out="$(gate)"
+[[ "$out" == "make test-all" ]] || fail "AC-4 (CLI): keys without a machine block were trusted: $out"
+
+# AC-4 (CLI): CRLF conventions file — commands come out clean, `none` still means none
+new_repo
+zones; sedi $'s/$/\r/' "$proj/.claude/rules/lcd-conventions.md"; commit_all crlf
+change packages/api/f.txt
+out="$(gate)"
+[[ "$out" == "make test-api" ]] || fail "AC-4 (CLI): CRLF leaked into the command: $(printf '%q' "$out")"
+new_repo
+zones; sedi $'s/$/\r/' "$proj/.claude/rules/lcd-conventions.md"; commit_all crlf
+change site/f.txt
+out="$(gate)"
+[[ -z "$out" ]] || fail "AC-4 (CLI): CRLF turned 'none' into a command: $(printf '%q' "$out")"
+
+# AC-4 (CLI): default comparison base — the remote default branch; none → full gate
+new_repo
+change packages/api/f.txt
+out="$(bash "$PLUGIN_BIN/lcd-gate.sh" "$proj" 2>"$tmp/err")"
+[[ "$out" == "make test-all" ]] || fail "AC-4 (CLI): no base and no remote narrowed the gate: $out"
+git -C "$proj" update-ref refs/remotes/origin/main main
+out="$(bash "$PLUGIN_BIN/lcd-gate.sh" "$proj" 2>"$tmp/err")"
+[[ "$out" == "make test-api" ]] || fail "AC-4 (CLI): origin/main not used as the default base: $out"
+
+# AC-6 (CLI): key spelling is normalised — a trailing slash or ./ never drops a dependency
+new_repo
+write_block <<'BLOCK'
+gate[./packages/core/]: make test-core
+gate[packages/api]: make test-api
+gate-also[packages/core]: packages/api/
+BLOCK
+commit_all spelling; change packages/core/f.txt
+out="$(gate)"
+assert_contains "$out" "make test-core" "AC-6 (CLI): area with a decorated key selected"
+assert_contains "$out" "make test-api" "AC-6 (CLI): dependency found despite key spelling"
+
+# AC-6 (CLI): dependency chains are followed, and an inner area inherits the outer one's
+new_repo
+write_block <<'BLOCK'
+gate[packages/core]: make test-core
+gate[packages/api]: make test-api
+gate[packages/web]: make test-web
+gate[packages/web/admin]: make test-admin
+gate-also[packages/core]: packages/api
+gate-also[packages/api]: packages/web
+BLOCK
+commit_all chain; change packages/core/f.txt
+out="$(gate)"
+assert_contains "$out" "make test-api" "AC-6 (CLI): first hop selected"
+assert_contains "$out" "make test-web" "AC-6 (CLI): second hop of a chain selected"
+new_repo
+write_block <<'BLOCK'
+gate[packages/core]: make test-core
+gate[packages/web]: make test-web
+gate[packages/web/admin]: make test-admin
+gate-also[packages/web]: packages/core
+BLOCK
+commit_all nested; change packages/web/admin/f.txt
+out="$(gate)"
+assert_contains "$out" "make test-admin" "AC-6 (CLI): inner area selected"
+assert_contains "$out" "make test-core" "AC-6 (CLI): outer area's dependency inherited"
+
+# ============================================================================
 # AC-7 (CLI): doctor validates area gates
 # ============================================================================
 dproj="$tmp/dproj"
@@ -245,6 +368,35 @@ out="$(doctor)"; code=$?
 assert_exit 1 "$code" "AC-7 (CLI): watch-mode area gate fails"
 assert_contains "$out" "watch" "AC-7 (CLI): explains the watch-mode problem"
 
+doctor_block <<'BLOCK'
+gate[packages/api]: pnpm --filter @acme/jest-utils test
+gate[./packages/web/]: vitest --run packages/web
+gate-also[packages/web]: packages/api/
+BLOCK
+out="$(doctor)"; code=$?
+assert_exit 0 "$code" "AC-7 (CLI): a package named like a runner, --run, and decorated keys all pass
+$out"
+
+doctor_block <<'BLOCK'
+gate[packages/api]: vitest run packages/api
+gate-also[packages/gone]: packages/api
+BLOCK
+out="$(doctor)"; code=$?
+assert_exit 1 "$code" "AC-7 (CLI): gate-also for a missing path fails"
+
+doctor_block <<'BLOCK'
+gate[packages/api]:
+BLOCK
+out="$(doctor)"; code=$?
+assert_exit 1 "$code" "AC-7 (CLI): empty area gate fails"
+
+# The shipped template's examples sit outside the machine block: no area-gate output at all.
+doctor_block </dev/null
+sed -E 's/<[A-Z][A-Z_]*>/vitest run/g' "$PLUGIN_ROOT/templates/lcd-conventions.md" > "$dproj/.claude/rules/lcd-conventions.md"
+out="$(doctor)"
+assert_not_contains "$out" "key 'gate[" "AC-7 (CLI): template examples are not read as area gates"
+assert_not_contains "$out" "key 'gate-also[" "AC-7 (CLI): template examples are not read as dependencies"
+
 # ============================================================================
 # Instruction-text contracts (surface: none) — the wording other phases rely on
 # ============================================================================
@@ -253,6 +405,10 @@ has() { grep -qF -- "$2" "$PLUGIN_ROOT/$1" || fail "$3: '$2' not found in $1"; }
 # AC-8: onboarding infers area gates and writes them without asking the user
 has skills/onboard/SKILL.md 'gate[' "AC-8: onboard writes area gates"
 has skills/onboard/SKILL.md 'without asking the user' "AC-8: onboard does not ask"
+has skills/onboard/SKILL.md 'changed-since mode' "AC-8: onboard prefers the toolchain's own affected mode"
+has skills/onboard/SKILL.md 'write no `gate[...]` keys' "AC-8: no clean split writes nothing"
+has skills/onboard/SKILL.md 'Say in one line' "AC-8: onboard reports what it inferred"
+has skills/onboard/SKILL.md 'change no other key' "AC-8: re-run adds keys only"
 has templates/lcd-conventions.md 'gate-also[' "AC-8: template documents the keys"
 
 # AC-9: loop and final task run the resolved gate; the audit keeps one full run
@@ -264,9 +420,11 @@ has commands/audit.md 'full gate' "AC-9: audit keeps the full run"
 # AC-10: an out-of-selection failure widens the grouping, is logged, never narrows
 has commands/audit.md 'gate-also[' "AC-10: audit records the dependency"
 has commands/audit.md 'never narrowed' "AC-10: grouping is never narrowed automatically"
+has commands/audit.md 'Log a `D-NNN`' "AC-10: the correction is logged as a decision"
+has commands/tasks.md 'When the full gate fails' "AC-10: the Deep final task reaches the widening step"
 
 # AC-11: a map change updates the matching area gates
-has skills/refine/SKILL.md 'gate[' "AC-11: refine keeps area gates in step with the map"
+has skills/refine/SKILL.md 'gate-also[' "AC-11: refine keeps area gates in step with the map"
 
 # AC-12: the rule states the interaction principle
 has rules/lcd.md 'no real option' "AC-12: rule states the interaction principle"

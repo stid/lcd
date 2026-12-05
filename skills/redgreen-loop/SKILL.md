@@ -27,7 +27,8 @@ filter:
 | `go.mod` | `go test ./...` | `go test -failfast ./...` | `go test -run '<name>' ./...` |
 
 **Project override:** if `.claude/rules/lcd-conventions.md` exists, its `<!-- lcd-conventions:v1 -->`
-block defines `bail` / `single-test` / `gate` — use those over the lockfile defaults. Required when
+block defines `bail` / `single-test` / `gate` — use those over the lockfile defaults (for the
+final run, `gate` is resolved through `lcd-gate.sh`; see the quality gate below). Required when
 the bare `<pm> test` enters **watch mode** (vitest/jest), which would hang the loop.
 
 **Monorepo (zone-scoped) override:** the block may also carry `key[<path-prefix>]:` variants
