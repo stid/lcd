@@ -305,6 +305,104 @@ assert_contains "$out" "make test-admin" "AC-6 (CLI): inner area selected"
 assert_contains "$out" "make test-core" "AC-6 (CLI): outer area's dependency inherited"
 
 # ============================================================================
+# Second evaluator pass: block boundaries, duplicate keys, odd values
+# ============================================================================
+raw_conv() { mkdir -p "$proj/.claude/rules"; cat > "$proj/.claude/rules/lcd-conventions.md"; }
+
+# AC-4 (CLI): a machine block with no end marker is unreadable — its keys are not trusted
+new_repo
+raw_conv <<'CONV'
+<!-- lcd-conventions:v1 -->
+artifact-root: docs/lcd
+gate: make test-all
+gate[packages/api]: make test-api
+
+Example:
+gate[site]: none
+CONV
+commit_all "no end marker"; change site/f.txt
+out="$(gate)"
+[[ "$out" == "make test-all" ]] || fail "AC-4 (CLI): unterminated block narrowed the gate: '$out'"
+
+# AC-4 (CLI): the block ends at its first end marker, even when later prose names the start marker
+new_repo
+raw_conv <<'CONV'
+<!-- lcd-conventions:v1 -->
+artifact-root: docs/lcd
+gate: make test-all
+gate[packages/api]: make test-api
+<!-- /lcd-conventions -->
+
+The block starts at `<!-- lcd-conventions:v1 -->`. Example:
+gate[site]: none
+CONV
+commit_all "marker in prose"; change site/f.txt
+out="$(gate)"
+[[ "$out" == "make test-all" ]] || fail "AC-4 (CLI): prose after the block was read as keys: '$out'"
+
+# AC-4 (CLI): `gate` outside the block still gives the full gate, never nothing
+new_repo
+raw_conv <<'CONV'
+gate: make test-all
+<!-- lcd-conventions:v1 -->
+gate[packages/api]: make test-api
+<!-- /lcd-conventions -->
+CONV
+commit_all "gate outside block"; change packages/api/f.txt
+out="$(gate)"; code=$?
+assert_exit 0 "$code" "AC-4 (CLI): gate key outside the block exits 0"
+[[ "$out" == "make test-all" ]] || fail "AC-4 (CLI): gate key outside the block did not give the full gate: '$out'"
+
+# AC-4 (CLI): the same area declared twice with different commands is ambiguous → full gate
+new_repo
+write_block <<'BLOCK'
+gate[site]: none
+gate[site/]: make test-site
+BLOCK
+commit_all dup; change site/f.txt
+out="$(gate)"
+[[ "$out" == "make test-all" ]] || fail "AC-4 (CLI): duplicate area key narrowed the gate: '$out'"
+
+# AC-4 (CLI): prefixes are compared as text (1.0 is not 1), and a tab in a command survives
+new_repo
+mkdir -p "$proj/1"; echo base > "$proj/1/f.txt"
+write_block <<BLOCK
+gate[1.0]: none
+gate[1]: make test-one$(printf '\t')--all
+BLOCK
+commit_all numeric; change 1/f.txt
+out="$(gate)"
+[[ "$out" == "make test-one$(printf '\t')--all" ]] || fail "AC-4 (CLI): numeric-looking prefix or tabbed command mishandled: $(printf '%q' "$out")"
+
+# AC-6 (CLI): several gate-also lines for one area all count
+new_repo
+write_block <<'BLOCK'
+gate[packages/core]: make test-core
+gate[packages/api]: make test-api
+gate[packages/web]: make test-web
+gate-also[packages/core]: packages/api
+gate-also[packages/core/]: packages/web
+BLOCK
+commit_all "two also lines"; change packages/core/f.txt
+out="$(gate)"
+assert_contains "$out" "make test-api" "AC-6 (CLI): first gate-also line applied"
+assert_contains "$out" "make test-web" "AC-6 (CLI): second gate-also line for the same area applied"
+
+# AC-2 (CLI): diff.relative in the repo config does not hide a change outside the project dir
+mono="$tmp/mono2"; rm -rf "$mono"; mkdir -p "$mono/other"
+git -C "$mono" init -q; git -C "$mono" checkout -q -b main
+git -C "$mono" config user.email t@example.invalid; git -C "$mono" config user.name t
+git -C "$mono" config diff.relative true
+proj="$mono/proj"; mkdir -p "$proj/packages/api"; zones
+echo base > "$proj/packages/api/f.txt"; echo base > "$mono/other/f.txt"
+git -C "$mono" add -A; git -C "$mono" commit -q -m base; git -C "$mono" checkout -q -b work
+echo changed >> "$mono/other/f.txt"; git -C "$mono" add -A; git -C "$mono" commit -q -m c
+echo new > "$proj/packages/api/new.txt"
+out="$(gate)"
+[[ "$out" == "make test-all" ]] || fail "AC-2 (CLI): diff.relative hid a change outside the project dir: '$out'"
+proj="$tmp/proj"
+
+# ============================================================================
 # AC-7 (CLI): doctor validates area gates
 # ============================================================================
 dproj="$tmp/dproj"
@@ -389,6 +487,22 @@ gate[packages/api]:
 BLOCK
 out="$(doctor)"; code=$?
 assert_exit 1 "$code" "AC-7 (CLI): empty area gate fails"
+
+doctor_block <<'BLOCK'
+gate[packages/api]: none
+gate[packages/api/]: vitest run packages/api
+BLOCK
+out="$(doctor)"; code=$?
+assert_exit 1 "$code" "AC-7 (CLI): an area declared twice fails"
+assert_contains "$out" "declared more than once" "AC-7 (CLI): names the duplicate area"
+
+doctor_block <<'BLOCK'
+gate[packages/api]: vitest run packages/api
+BLOCK
+sedi '/<!-- \/lcd-conventions -->/d' "$dproj/.claude/rules/lcd-conventions.md"
+out="$(doctor)"; code=$?
+assert_exit 1 "$code" "AC-7 (CLI): area gates in an unterminated block fail"
+assert_contains "$out" "end marker" "AC-7 (CLI): explains the unterminated block"
 
 # The shipped template's examples sit outside the machine block: no area-gate output at all.
 doctor_block </dev/null

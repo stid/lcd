@@ -45,9 +45,20 @@ conv="$proj/.claude/rules/lcd-conventions.md"
 [[ -f "$conv" ]] || { echo "lcd-gate: $conv not found — no gate to resolve" >&2; exit 1; }
 
 text="$(tr -d '\r' < "$conv")"
-block="$(sed -n '/<!-- lcd-conventions:v1 -->/,/<!-- \/lcd-conventions -->/p' <<< "$text")"
+# The machine block runs from the first start marker to the first end marker after it. No end
+# marker → no block: prose below an unterminated block must never be read as keys.
+block="$(awk '
+  !s && index($0, "<!-- lcd-conventions:v1 -->") { s = 1; next }
+  s && index($0, "<!-- /lcd-conventions -->") { e = 1; exit }
+  s { buf = buf $0 "\n" }
+  END { if (e) printf "%s", buf }' <<< "$text")"
 
-full="$(sed -n 's/^gate:[[:space:]]*//p' <<< "${block:-$text}" | head -1)"
+full="$(sed -n 's/^gate:[[:space:]]*//p' <<< "$block" | head -1)"
+gate_in_block=1
+if [[ -z "$full" ]]; then
+  gate_in_block=0
+  full="$(sed -n 's/^gate:[[:space:]]*//p' <<< "$text" | head -1)"
+fi
 [[ -n "$full" ]] || { echo "lcd-gate: no 'gate' key in $conv — no gate to resolve" >&2; exit 1; }
 
 full_gate() {
@@ -56,10 +67,13 @@ full_gate() {
   exit 0
 }
 
-[[ -n "$block" ]] || full_gate "no '<!-- lcd-conventions:v1 -->' machine block, so area keys are not trusted"
+[[ -n "$block" ]] || full_gate "no complete machine block (start and end markers), so area keys are not trusted"
+[[ $gate_in_block -eq 1 ]] || full_gate "the 'gate' key is outside the machine block"
 
-# One row per area key: <gate|also> TAB <normalised prefix> TAB <value>.
-table="$(awk '
+# One row per area key: <gate|also> SEP <normalised prefix> SEP <value> (SEP = unit separator,
+# so a tab inside a command survives).
+sep=$'\037'
+table="$(awk -v S="$sep" '
   /^gate(-also)?\[[^]]*\]:/ {
     kind = ($0 ~ /^gate-also\[/) ? "also" : "gate"
     o = index($0, "["); c = index($0, "]:")
@@ -67,13 +81,21 @@ table="$(awk '
     gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^[ \t]+|[ \t]+$/, "", p)
     while (sub(/^\.\//, "", p)) {}
     sub(/\/+$/, "", p)
-    print kind "\t" p "\t" v
+    print kind S p S v
   }' <<< "$block")"
-rows() { awk -F'\t' -v k="$1" '$1 == k { print $2 }' <<< "$table"; }
-val()  { awk -F'\t' -v k="$1" -v p="$2" '$1 == k && $2 == p { print $3; exit }' <<< "$table"; }
+# Prefixes are compared as text (`"" p`): awk would otherwise treat 1.0 and 1 as equal.
+rows() { awk -F"$sep" -v k="$1" '$1 == k { print $2 }' <<< "$table"; }
+val()  { awk -F"$sep" -v k="$1" -v p="$2" '$1 == k && ("" $2) == ("" p) { print $3; exit }' <<< "$table"; }
+# all_vals — every line for the prefix, comma-joined (an area may have several gate-also lines).
+all_vals() {
+  awk -F"$sep" -v k="$1" -v p="$2" '$1 == k && ("" $2) == ("" p) { out = out (n++ ? "," : "") $3 }
+    END { print out }' <<< "$table"
+}
 
-prefixes="$(rows gate)"
+prefixes="$(rows gate | sort -u)"
 [[ -n "$prefixes" ]] || full_gate "no area gates declared"
+dup="$(rows gate | sort | uniq -d | head -1)"
+[[ -z "$dup" ]] || full_gate "gate[$dup] is declared more than once (run lcd-doctor.sh)"
 
 git -C "$proj" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
   || full_gate "not a git work tree, so the change set is unknown"
@@ -98,7 +120,7 @@ sub="$(git -C "$proj" rev-parse --show-prefix 2>/dev/null)"
 
 # Committed + uncommitted changes to tracked files (a rename listed at both ends), plus
 # untracked files anywhere in the work tree.
-changed="$( { git -C "$proj" diff --name-only --no-renames "$mb" 2>/dev/null
+changed="$( { git -C "$proj" -c diff.relative=false diff --name-only --no-renames "$mb" 2>/dev/null
               git -C "$proj" ls-files --others --exclude-standard --full-name -- ':/' 2>/dev/null; } | sort -u )"
 
 selected=""
@@ -126,13 +148,13 @@ done <<< "$changed"
 
 # Recorded dependencies, to a fixpoint. A dependency declared on an area also applies to the
 # areas nested inside it.
-also_keys="$(rows also)"
+also_keys="$(rows also | sort -u)"
 while [[ -n "$also_keys" ]]; do
   before="$selected"
   while IFS= read -r p; do
     while IFS= read -r k; do
       [[ "$p" == "$k" || "$p" == "$k"/* ]] || continue
-      IFS=',' read -r -a targets <<< "$(val also "$k")"
+      IFS=',' read -r -a targets <<< "$(all_vals also "$k")"
       for t in ${targets[@]+"${targets[@]}"}; do
         t="$(sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s#^(\./)+##; s#/+$##' <<< "$t")"
         [[ -n "$t" ]] || continue

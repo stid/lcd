@@ -57,12 +57,15 @@ Then suggest committing anything pending and running the full gate before `gh pr
 
 Applies only when the conventions block has `gate[<path-prefix>]:` keys. If the closeout full gate
 (Standard: step 1 above; Deep: `T-final`) fails, run `lcd-gate.sh --zones` — it lists the areas the
-build loop's scoped gate covered. A failing test outside every listed area means the grouping was
-wrong, and the scoped gate could not have caught this:
+build loop's scoped gate covered. If it prints nothing, the loop already ran the full gate: there
+is no grouping to correct, just fix the failure. Otherwise a failing test outside every listed area
+means the grouping was wrong, and the scoped gate could not have caught this:
 
 1. Add the failing test's area to `gate-also[<changed-area>]:` in the machine block (create the
    line if absent), so the next change there selects both. One edge is enough: `lcd-gate.sh`
-   follows chains and applies an area's dependencies to the areas nested in it.
+   follows chains and applies an area's dependencies to the areas nested in it. If the failing
+   test's area has no `gate[...]` key yet, give it one first (the command that runs that area's
+   checks) — a `gate-also` target without its own gate sends every change back to the full gate.
 2. Log a `D-NNN` in DECISIONS naming the two areas and the test that exposed the dependency.
 3. Fix the failure through the build loop. The work-item is not done, and no PR is suggested,
    until the full gate is green (Standard: the audit stays BLOCKED; Deep: `T-final` stays open).

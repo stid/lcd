@@ -79,8 +79,17 @@ done
 # Optional `gate[<path-prefix>]:` / `gate-also[<path-prefix>]:` keys, read from the machine
 # block only (the template's examples sit outside it). A project without them gets no output
 # here and keeps the full gate.
-zone_table="$(tr -d '\r' < "$conv" \
-  | sed -n '/<!-- lcd-conventions:v1 -->/,/<!-- \/lcd-conventions -->/p' | awk '
+zsep=$'\037'
+zone_block="$(tr -d '\r' < "$conv" | awk '
+  !s && index($0, "<!-- lcd-conventions:v1 -->") { s = 1; next }
+  s && index($0, "<!-- /lcd-conventions -->") { e = 1; exit }
+  s { buf = buf $0 "\n" }
+  END { if (e) printf "%s", buf }')"
+if grep -q '<!-- lcd-conventions:v1 -->' "$conv" && ! grep -q '<!-- /lcd-conventions -->' "$conv" \
+  && grep -qE '^gate(-also)?\[' "$conv"; then
+  fail "area gates: the machine block has no end marker ('<!-- /lcd-conventions -->') — lcd-gate.sh ignores its keys and runs the full gate"
+fi
+zone_table="$(awk -v S="$zsep" '
   /^gate(-also)?\[[^]]*\]:/ {
     kind = ($0 ~ /^gate-also\[/) ? "also" : "gate"
     o = index($0, "["); c = index($0, "]:")
@@ -88,16 +97,19 @@ zone_table="$(tr -d '\r' < "$conv" \
     gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^[ \t]+|[ \t]+$/, "", p)
     while (sub(/^\.\//, "", p)) {}
     sub(/\/+$/, "", p)
-    print kind "\t" p "\t" v
-  }')"
-gate_prefixes="$(awk -F'\t' '$1 == "gate" { print $2 }' <<< "$zone_table")"
+    print kind S p S v
+  }' <<< "$zone_block")"
+gate_prefixes="$(awk -F"$zsep" '$1 == "gate" { print $2 }' <<< "$zone_table")"
+gate_dups="$(sort <<< "$gate_prefixes" | uniq -d)"
 # runs_bare <command> <runner> — the runner is invoked as a command word (not a package name
 # that merely contains it).
 runs_bare() { grep -qE "(^|[[:space:];&|/])$2([[:space:]]|\$)" <<< "$1"; }
-while IFS=$'\t' read -r kind p v; do
+while IFS="$zsep" read -r kind p v; do
   [[ -n "$kind" ]] || continue
   if [[ "$kind" == "gate" ]]; then
-    if [[ ! -e "$proj/$p" ]]; then
+    if [[ -n "$gate_dups" ]] && grep -qxF -- "$p" <<< "$gate_dups"; then
+      fail "key 'gate[$p]': declared more than once — lcd-gate.sh runs the full gate until one line is removed"
+    elif [[ ! -e "$proj/$p" ]]; then
       fail "key 'gate[$p]': path '$p' does not exist — the area moved or was removed (update the key, or re-run /lcd:onboard)"
     elif [[ -z "$v" ]] || is_placeholder "$v"; then
       fail "key 'gate[$p]': empty or placeholder — give a command, or 'none' when nothing needs to run"
