@@ -14,7 +14,8 @@ cite them for traceability.
   wording), removed or added; "Out of scope" lines removed; EDIT BOUNDARY entries added. It also
   lists the changed files outside the boundary, including edits made through the shell, which
   the edit hook never sees. The approval point is the commit that added `plan.md`, or the first
-  commit whose JOURNAL carries an AC; `--since <ref>` overrides it. The report is advisory, and a
+  commit whose JOURNAL carries an AC; `--since <ref>` overrides it. Work committed straight to the
+  default branch is compared from the approval point. The report is advisory, and a
   section it cannot check prints `UNKNOWN`, never `none`. Every Standard/Deep closeout runs it
   before the evaluator and the closeout line.
 
