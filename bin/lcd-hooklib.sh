@@ -136,3 +136,23 @@ lcd_journal_boundary() {
           }
         }' || true
 }
+
+# lcd_in_boundary <rel-path> <entries, one per line> — 0 when the project-relative path is an
+# exact boundary entry, lies under a boundary directory, or matches a glob entry. Shared by the
+# edit-time hook and the closeout report, so both read a boundary the same way.
+lcd_in_boundary() {
+  local rel="$1" entry exp
+  while IFS= read -r entry; do
+    [[ -n "$entry" ]] || continue
+    entry="${entry%/}"
+    # Brace entries are expanded to their alternatives at match time — `case` never
+    # brace-expands, so matching the raw `{a,b}` entry would silently match nothing.
+    while IFS= read -r exp; do
+      # Exact path, path under a boundary dir, or glob entry (case patterns honor *).
+      case "$rel" in
+        $exp|$exp/*) return 0 ;;
+      esac
+    done < <(lcd_expand_braces "$entry")
+  done <<< "$2"
+  return 1
+}

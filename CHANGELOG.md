@@ -6,6 +6,25 @@ All notable changes to this project are documented here. Format loosely follows
 Development is tracked by decision IDs (`D-NNN`) in the project's internal decision log; entries
 cite them for traceability.
 
+## [0.23.0] — 2026-12-09
+
+### Added
+- **Anchor check at closeout (D-036).** The new `lcd-closeout-check.sh --slug <slug>` reports what
+  a work-item changed about its own anchor since the spec was approved: ACs changed (old and new
+  wording), removed or added; "Out of scope" lines removed; EDIT BOUNDARY entries added. It also
+  lists the changed files outside the boundary, including edits made through the shell, which
+  the edit hook never sees. The approval point is the commit that added `plan.md`, or the first
+  commit whose JOURNAL carries an AC; `--since <ref>` overrides it. The report is advisory, and a
+  section it cannot check prints `UNKNOWN`, never `none`. Every Standard/Deep closeout runs it
+  before the evaluator and the closeout line.
+
+### Changed
+- **The closeout evaluator reads the ACs from the files.** The dispatch passes the path to the AC
+  file instead of restating the ACs, and the evaluator treats the file as authoritative. It also
+  reads the spec's "Out of scope" section and checks the diff against it.
+- Boundary matching moved into the shared hook library, so the edit hook and the closeout check
+  read a boundary the same way. No behaviour change in the hook.
+
 ## [0.22.0] — 2026-12-05
 
 ### Added

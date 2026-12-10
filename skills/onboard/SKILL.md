@@ -197,6 +197,7 @@ the path to `lcd:onboard-skipped.log`; otherwise write it. Never overwrite.
    - `Bash(parse-acs.sh:*)`
    - `Bash(lcd-doctor.sh:*)`
    - `Bash(lcd-gate.sh:*)`
+   - `Bash(lcd-closeout-check.sh:*)`
 
 8. **CI audit gate (only if the user opted in at Step 2):**
    - Vendor the two audit scripts: copy `${CLAUDE_PLUGIN_ROOT}/bin/parse-acs.sh` and
