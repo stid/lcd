@@ -7,17 +7,28 @@
 > *escalated* leaves the escalation triage line, which is the signal).
 
 Closeout is **ONE action**: append the closeout line via the plugin's writer script (ships in
-`bin/`, on PATH; it validates the shape) — with the opt-in evaluator folded in immediately
-before the append, and the opt-in spec fold immediately after, as parts of the same action:
+`bin/`, on PATH; it validates the shape) — with the anchor check and the opt-in evaluator folded
+in immediately before the append, and the opt-in spec fold immediately after, as parts of the
+same action:
 
 ```bash
 lcd-triage-log.sh closeout --root <artifact-root> --slug <slug> --lane <Standard|Deep> \
   --audit "<result>" --reroutes <n> --interventions <n>   # --iters <n> optional
 ```
 
+- **First — every closeout:** run `lcd-closeout-check.sh --slug <slug>` and read its report. It
+  lists what the work-item changed about its own anchor since the spec was approved (ACs changed,
+  removed or added; "Out of scope" lines removed; EDIT BOUNDARY entries added) and the changed
+  files outside the boundary. Record each section that is not `none` in the JOURNAL LOG and show
+  it to the user before any PR suggestion. A change the LOG already records the user approving
+  gets one line saying so; any other AC or scope change is the user's call, so ask. `UNKNOWN`
+  means the script could not check: say that, never report it as clean. A long session can drift
+  and then edit the spec to match what it built, and this is the one check that sees it.
 - **Before appending — only when `closeout-evaluator: on`:** dispatch the plugin's
-  `lcd-evaluator` agent (read-only, fresh context) with the slug, artifact root, ACs, and the
-  baseline..HEAD diff range; it attempts to refute the green suite. Record the verdict in the
+  `lcd-evaluator` agent (read-only, fresh context) with the slug, the artifact root, the
+  path to the AC file (`spec.md`, or the JOURNAL for inline ACs) and the baseline..HEAD diff
+  range. Pass the path, never the ACs in your own words: the evaluator reads them itself, so a
+  restatement can't drift from the file. It attempts to refute the green suite. Record the verdict in the
   JOURNAL LOG (`evaluator: stands` / `evaluator: challenged (<n> findings)` + findings
   verbatim) and present findings **before** suggesting any PR. Advisory — but on `challenged`
   the sane order is fix, re-audit, then close out. The same session that wrote the code judging

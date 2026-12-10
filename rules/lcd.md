@@ -83,6 +83,7 @@ project's index empty until new work churns through it; the backfill is what mak
 - **redgreen-loop** (`lcd:redgreen-loop`) — the autonomous TDD loop.
 - **audit** (`/lcd:audit`) — the cross-path PR gate.
 - **gate** (`lcd-gate.sh`) — resolves the change-scoped gate: the `gate[<path-prefix>]:` commands for the areas a change touches, or the full `gate` whenever that can't be trusted. Onboard infers the areas; the closeout full run widens them.
+- **closeout check** (`lcd-closeout-check.sh`) — at closeout, lists what a work-item changed about its own anchor since the spec was approved (ACs, "Out of scope", EDIT BOUNDARY) and the changed files outside the boundary. Advisory; `UNKNOWN` never reads as clean.
 - **resume** (`/lcd:resume`) — rebuild context from the small anchor after a reset (target <~2k tokens).
 
 ## When to ask the user

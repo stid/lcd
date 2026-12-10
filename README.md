@@ -120,6 +120,9 @@ they can never break an un-onboarded project):
   work-items with next actions. Resume happens even if nobody asks for it.
 - **Anchor freshness (Stop hook)** — finishing with a stale JOURNAL is blocked once, so the next
   session resumes from reality.
+- **Anchor check at closeout** — `lcd-closeout-check.sh` lists the acceptance criteria changed,
+  removed or added since the spec was approved, and the changed files outside the edit boundary,
+  so a session that drifted can't quietly rewrite the spec to match what it built.
 - **Named agents** (`lcd-recon` / `lcd-implementer` / `lcd-reviewer` / `lcd-evaluator`) — the
   fan-out roles ship as definitions with restricted tools and baked-in digest contracts.
   `lcd-evaluator` is the opt-in independent checker (`closeout-evaluator: on`): a fresh context

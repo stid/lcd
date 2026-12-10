@@ -45,7 +45,8 @@ Don't run the script — its handler checks need plan.md's cross-path matrix, wh
 ## On PASS (both lanes)
 
 Read `${CLAUDE_PLUGIN_ROOT}/skills/triage/references/closeout.md` and run its ONE closeout
-action: the `lcd-triage-log.sh closeout` line (audit result `PASS (first run)` / `PASS (run N)` /
+action: the anchor check first (`lcd-closeout-check.sh --slug <slug>`; anything it reports goes to
+the JOURNAL LOG and the user), then the `lcd-triage-log.sh closeout` line (audit result `PASS (first run)` / `PASS (run N)` /
 `PASS (test-presence)`; lane, re-routes, interventions from the JOURNAL; `--iters` optional) —
 with the `lcd-evaluator` dispatch folded in before the append (when `closeout-evaluator: on`;
 findings to the JOURNAL LOG and the user before any PR suggestion) and `lcd:reconcile <slug>`
